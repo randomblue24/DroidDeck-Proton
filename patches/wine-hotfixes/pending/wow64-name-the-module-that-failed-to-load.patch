@@ -1,0 +1,11 @@
+--- a/dlls/wow64/syscall.c
++++ b/dlls/wow64/syscall.c
+@@ -739,7 +739,7 @@
+     RtlInitUnicodeString( &str, path );
+     if ((status = LdrLoadDll( dir, 0, &str, &module )))
+     {
+-        ERR( "failed to load dll %lx\n", status );
++        ERR( "failed to load %ls: %lx\n", path, status );
+         NtTerminateProcess( GetCurrentProcess(), status );
+     }
+     return module;
