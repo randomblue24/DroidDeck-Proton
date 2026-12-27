@@ -34,7 +34,7 @@ index 6b33cf3..45d7e58 100644
 +    WCHAR verstr[16];
 +
 +    if (!is_platform_64bit( package->platform )) return;
-+    if (!IsWow64Process2( GetCurrentProcess(), &proc_machine, &native_machine ) ||
++    if (RtlWow64GetProcessMachines( GetCurrentProcess(), &proc_machine, &native_machine ) ||
 +        native_machine != IMAGE_FILE_MACHINE_ARM64) return;
 +
 +    RtlGetVersion( &version );
