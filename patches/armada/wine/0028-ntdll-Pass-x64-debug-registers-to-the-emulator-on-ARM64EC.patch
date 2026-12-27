@@ -28,7 +28,28 @@ diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
  static void     (WINAPI *pBeginSimulation)(void);
  static void     (WINAPI *pFlushInstructionCacheHeavy)(const void*,SIZE_T);
  static NTSTATUS (WINAPI *pNotifyMapViewOfSection)(void*,void*,void*,SIZE_T,ULONG,ULONG);
-@@ -211,10 +213,12 @@ NTSTATUS arm64ec_process_init( HMODULE module )
+@@ -93,17 +95,19 @@ static inline BOOL enter_syscall_callback(void)
+     return TRUE;
+ }
+ 
++static NTSTATUS continue_without_callback( CONTEXT *context, BOOLEAN alertable );
++
+ static inline void leave_syscall_callback(void)
+ {
+     CHPE_V2_CPU_AREA_INFO *cpu_area = get_arm64ec_cpu_area();
+     CONTEXT ctx;
+ 
+     cpu_area->InSyscallCallback = 0;
+ 
+     if (!cpu_area->InSimulation && cpu_area->SuspendDoorbell && *cpu_area->SuspendDoorbell)
+     {
+         RtlCaptureContext( &ctx );
+-        if (*cpu_area->SuspendDoorbell) NtContinue( &ctx, FALSE );
++        if (*cpu_area->SuspendDoorbell) continue_without_callback( &ctx, FALSE );
+     }
+ }
+ 
+@@ -211,10 +215,12 @@ NTSTATUS arm64ec_process_init( HMODULE module )
  #define GET_PTR(name) p ## name = arm64ec_redirect_ptr( module, \
                                        RtlFindExportedRoutineByName( module, #name ), metadata )
      GET_PTR( BTCpu64FlushInstructionCache );
@@ -41,7 +62,7 @@ diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
      GET_PTR( BeginSimulation );
      GET_PTR( FlushInstructionCacheHeavy );
      GET_PTR( NotifyMapViewOfSection );
-@@ -672,12 +676,35 @@ NTSTATUS SYSCALL_API NtAllocateVirtualMemoryEx( HANDLE process, PVOID *ret, SIZE
+@@ -672,12 +678,44 @@ NTSTATUS SYSCALL_API NtAllocateVirtualMemoryEx( HANDLE process, PVOID *ret, SIZE
      return status;
  }
  
@@ -67,6 +88,15 @@ diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
 +    leave_syscall_callback();
 +}
 +
++static NTSTATUS continue_without_callback( CONTEXT *context, BOOLEAN alertable )
++{
++    ARM64_NT_CONTEXT arm_ctx;
++    NTSTATUS status;
++
++    if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
++    return syscall_NtContinue( &arm_ctx, alertable );
++}
++
  NTSTATUS SYSCALL_API NtContinue( CONTEXT *context, BOOLEAN alertable )
  {
      ARM64_NT_CONTEXT arm_ctx;
@@ -77,7 +107,7 @@ diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
      return syscall_NtContinue( &arm_ctx, alertable );
  }
  
-@@ -687,6 +714,7 @@ NTSTATUS SYSCALL_API NtContinueEx( CONTEXT *context, KCONTINUE_ARGUMENT *args )
+@@ -687,6 +725,7 @@ NTSTATUS SYSCALL_API NtContinueEx( CONTEXT *context, KCONTINUE_ARGUMENT *args )
      NTSTATUS status;
  
      if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
@@ -85,7 +115,7 @@ diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
      return syscall_NtContinueEx( &arm_ctx, args );
  }
  
-@@ -731,8 +759,10 @@ NTSTATUS SYSCALL_API NtGetContextThread( HANDLE handle, CONTEXT *context )
+@@ -731,8 +770,10 @@ NTSTATUS SYSCALL_API NtGetContextThread( HANDLE handle, CONTEXT *context )
  {
      ARM64_NT_CONTEXT arm_ctx;
      NTSTATUS status;
@@ -96,7 +126,7 @@ diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
      arm_ctx = (ARM64_NT_CONTEXT){ .ContextFlags = ctx_flags_x64_to_arm( context->ContextFlags ) };
  
      if ((context->ContextFlags & CONTEXT_AMD64_XSTATE) == CONTEXT_AMD64_XSTATE)
-@@ -750,8 +780,15 @@ NTSTATUS SYSCALL_API NtGetContextThread( HANDLE handle, CONTEXT *context )
+@@ -750,8 +791,15 @@ NTSTATUS SYSCALL_API NtGetContextThread( HANDLE handle, CONTEXT *context )
      }
  
      status = syscall_NtGetContextThread( handle, &arm_ctx );
@@ -114,7 +144,7 @@ diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
      return status;
  }
  
-@@ -884,6 +921,16 @@ NTSTATUS SYSCALL_API NtSetContextThread( HANDLE handle, const CONTEXT *context )
+@@ -884,6 +932,16 @@ NTSTATUS SYSCALL_API NtSetContextThread( HANDLE handle, const CONTEXT *context )
      NTSTATUS status;
  
      if ((status = context_x64_to_arm( &arm_ctx, (ARM64EC_NT_CONTEXT *)context ))) return status;
@@ -131,7 +161,7 @@ diff --git a/dlls/ntdll/signal_arm64ec.c b/dlls/ntdll/signal_arm64ec.c
      return syscall_NtSetContextThread( handle, &arm_ctx );
  }
  
-@@ -1395,6 +1442,12 @@ static void * __attribute__((used)) prepare_exception_arm64ec( EXCEPTION_RECORD
+@@ -1395,6 +1453,12 @@ static void * __attribute__((used)) prepare_exception_arm64ec( EXCEPTION_RECORD
      if (rec->ExceptionCode == STATUS_EMULATION_SYSCALL) dispatch_syscall( arm_ctx );
      init_xcontext( context, arm_ctx );
      if (pResetToConsistentState) pResetToConsistentState( rec, &context->c.AMD64_Context, arm_ctx );

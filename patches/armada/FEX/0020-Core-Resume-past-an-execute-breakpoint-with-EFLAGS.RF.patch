@@ -52,7 +52,7 @@ diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/C
      default: Frame->State.flags[i] = (EFLAGS & (1U << i)) ? 1 : 0; break;
      }
    }
-@@ -563,6 +571,13 @@
+@@ -563,6 +571,15 @@
  
    std::copy(std::begin(Dr), std::end(Dr), State.Dr);
    State.Dr7 = Dr7;
@@ -62,11 +62,13 @@ diff --git a/FEXCore/Source/Interface/Core/Core.cpp b/FEXCore/Source/Interface/C
 +  auto& State = Thread->CurrentFrame->State;
 +  if (std::exchange(State.flags[X86State::RFLAG_RF_LOC], 0) && State.ExecuteBreakpointsAt(State.rip)) {
 +    State.flags[X86State::RFLAG_TF_RAW_LOC] |= Core::CPUState::TF_RESUME;
++  } else {
++    State.flags[X86State::RFLAG_TF_RAW_LOC] &= ~Core::CPUState::TF_RESUME;
 +  }
  }
  
  static void IRDumper(FEXCore::Core::InternalThreadState* Thread, IR::IREmitter* IREmitter, uint64_t GuestRIP) {
-@@ -896,7 +911,7 @@
+@@ -896,7 +913,7 @@
    auto DebugData = fextl::make_unique<FEXCore::Core::DebugData>();
  
    // If the trap flag is set we generate single instruction blocks that each check to generate a single step exception.

@@ -1,6 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -f "$root/FEX/CMakeLists.txt" ] && ! git -C "$root/FEX" diff --cached --quiet -- . ':!External'; then
+  echo "FEX index has staged changes; refusing to patch before clearing them" >&2
+  exit 1
+fi
 cd "$root/wine"
 apply() {
   local p=$1
